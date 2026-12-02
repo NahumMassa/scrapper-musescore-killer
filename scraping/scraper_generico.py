@@ -1,6 +1,6 @@
 """Scraping genérico con tu Chrome abierto con depuración remota (puerto 9222). Sirve para cualquier página.
 
-    chrome.exe --remote-debugging-port=9222 --user-data-dir=<perfil_propio>
+    chrome.exe --remote-debugging-port=9222 --user-data-dir='D:\\Nahum\\.scraper_chrome'   (perfil en Windows, no en WSL)
     .venv/bin/python scraping/scraper_generico.py extraer URL "h2 a" [--atributo href] [--salida datos.csv]
     .venv/bin/python scraping/scraper_generico.py audio URL [--descargar carpeta]
 
@@ -9,9 +9,11 @@
 Con --descargar los baja: úsalo solo con audio que tengas derecho a descargar. No sigue streams HLS, blobs
 ni URLs firmadas: si la página no sirve un archivo directo, no hay nada que bajar.
 Respeta robots.txt y espera entre peticiones.
+Desde WSL el puerto 9222 de Windows no es alcanzable: el script se relanza solo con uvx.exe (Python de Windows).
 """
 import argparse
 import csv
+import subprocess
 import sys
 import time
 from html.parser import HTMLParser
@@ -62,7 +64,22 @@ def descargar(url, carpeta):
     return destino
 
 
+def _wpath(p):
+    return subprocess.check_output(["wslpath", "-w", str(Path(p).resolve())], text=True).strip()
+
+
+def relanzar_en_windows():
+    args = sys.argv[1:]
+    for i in range(1, len(args)):
+        if args[i - 1] in ("--salida", "--descargar"):
+            args[i] = _wpath(args[i])
+    cmd = ["uvx.exe", "--python", "3.12", "--with", "playwright", "python", _wpath(__file__), *args]
+    sys.exit(subprocess.run(cmd, cwd="/mnt/c").returncode)  # cwd en C: porque Windows no admite una ruta WSL
+
+
 def main():
+    if sys.platform == "linux":
+        relanzar_en_windows()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="modo", required=True)
     e = sub.add_parser("extraer")
